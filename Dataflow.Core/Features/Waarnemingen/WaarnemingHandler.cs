@@ -1,5 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Dataflow.Cache;
@@ -31,10 +34,30 @@ public class WaarnemingHandler(ILogger<WaarnemingHandler> logger, FormattingAgen
             await store.SetAsync(request.JobId, comparisons, ct);
             redisCache.SetCachedData(CacheKey.ToKey(request), cashedData);
             logger.StoredWaarnemingen(request.JobId, comparisons.Waarnemingen.Count);
+            await UpdateStatisticsAsync(comparisons.Waarnemingen, ct);
         }
         else
         {
             await store.SetAsync(request.JobId, cashedData, ct);
         }
+    }
+
+    private static async Task UpdateStatisticsAsync(IReadOnlyList<Waarneming> waarnemingen, CancellationToken ct)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "dataflow-statistics"));
+        foreach (var old in folder.GetFiles("*.csv").Where(f => f.CreationTimeUtc < DateTime.UtcNow.AddDays(-30)))
+            old.Delete();
+
+        var lines = waarnemingen
+            .GroupBy(w => w.Soortgroep ?? "Onbekend")
+            .Select(g =>
+            {
+                var total = g.Sum(w => w.Aantal ?? 1);
+                var average = g.Average(w => w.VervagingMeters ?? 0);
+                return string.Create(CultureInfo.InvariantCulture, $"{g.Key};{g.Count()};{total};{average:F1}");
+            });
+
+        var file = Path.Combine(folder.FullName, $"{DateTime.UtcNow:yyyy-MM-dd-HHmmss}.csv");
+        await File.WriteAllLinesAsync(file, lines, ct);
     }
 }
