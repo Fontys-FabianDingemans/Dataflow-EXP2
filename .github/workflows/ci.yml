@@ -6,6 +6,7 @@ on:
       - main
       - develop
       - 'release/**'
+      - 'prototype/**'
   workflow_dispatch:
 
 jobs:
