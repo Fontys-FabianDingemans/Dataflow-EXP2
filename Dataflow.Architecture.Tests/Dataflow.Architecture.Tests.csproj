@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="TngTech.ArchUnitNET.NUnit" Version="0.13.5" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Dataflow.Api\Dataflow.Api.csproj" />
+  </ItemGroup>
+</Project>
