@@ -36,6 +36,19 @@ jobs:
           name: test-results
           path: TestResults
 
+  architecture:
+    name: Architectuur
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Architectuurtests
+        run: dotnet test Dataflow.Architecture.Tests --configuration Release
+
   lint:
     name: Lint
     runs-on: ubuntu-latest
