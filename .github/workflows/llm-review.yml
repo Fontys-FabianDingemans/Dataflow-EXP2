@@ -1,0 +1,59 @@
+name: LLM-review
+
+# Adviserende review met Claude op SOLID en architectuur. Houdt een PR nooit tegen: de tests blijven de poort.
+# Nodig: het secret CLAUDE_CODE_OAUTH_TOKEN (eigen abonnement) of ANTHROPIC_API_KEY (aangeraden voor een team).
+on:
+  pull_request:
+    branches:
+      - main
+      - develop
+      - 'release/**'
+      - 'prototype/**'
+
+# Bij een nieuwe push stopt de review van de vorige versie.
+concurrency:
+  group: llm-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  review:
+    name: LLM-review (advies)
+    # PR's vanuit een fork krijgen geen secrets, dus die slaan we over.
+    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      DISABLE_AUTOUPDATER: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Vaste versie: dezelfde als in het onderzoek.
+      - name: Claude Code installeren
+        run: npm install -g @anthropic-ai/claude-code@2.1.357
+
+      - name: Review
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          BASIS: ${{ github.event.pull_request.base.sha }}
+          KOP: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 .github/llm-review/review.py --basis "$BASIS" --kop "$KOP" --uit review.md
+          cat review.md >> "$GITHUB_STEP_SUMMARY"
+
+      # Alleen deze stap kan iets in de PR schrijven. Claude heeft dit token niet.
+      - name: Advies in de PR zetten
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file review.md --edit-last --create-if-none
